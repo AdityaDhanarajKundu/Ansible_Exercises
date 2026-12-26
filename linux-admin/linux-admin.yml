@@ -1,0 +1,127 @@
+---
+- name: Basic Linux Administration
+  hosts: servers
+  become: true
+
+  vars:
+    packages:
+      - git
+      - curl
+      - wget
+      - unzip
+      - htop
+    
+    server_name: localhost
+    document_root: /opt/devops/current
+
+  tasks:
+
+    - name: Update apt package cache
+      apt:
+        update_cache: true
+
+    - name: Install the required packages looping the variable
+      apt:
+        name: "{{ item }}"
+        state: present
+      loop: "{{ packages }}"
+      tags: install
+
+    - name: Create devops group
+      group:
+        name: devops
+        state: present
+      tags: group
+    
+    - name: create group user
+      user:
+        name: devuser
+        group: devops
+        shell: /bin/bash
+        create_home: true
+        state: present
+      tags: user
+
+    - name: Create application directories
+      file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: devuser
+        group: devops
+        mode: "{{ item.mode }}"
+      loop:
+        - path: /opt/devops
+          mode: '0755'
+        - path: /opt/devops/app
+          mode: '0755'
+        - path: /opt/devops/logs
+          mode: '0750'
+        - path: /opt/devops/config
+          mode: '0750'
+      tags: directory
+
+    - name: Copy applicatiion files to managed servers
+      copy: 
+        src: files/index.html
+        dest: /opt/devops/app/index.html
+        owner: devuser
+        group: devops
+        mode: '0644'
+      tags: copy  
+    
+    - name: Change file ownership
+      file:
+        path: /opt/devops/app
+        owner: devuser
+        group: devops
+        recurse: true
+        state: directory
+      tags: owner
+    
+    - name: Set application file permissions
+      file: 
+        path: /opt/devops/app/index.html
+        owner: devuser
+        group: devops
+        mode: '0644'
+        state: file
+      tags: permission
+    
+    - name: Create application symbolic link
+      file:
+        src: /opt/devops/app
+        dest: /opt/devops/current
+        owner: devuser
+        group: devops
+        state: link
+      tags: symlink
+
+    - name: Remove application symbolic link
+      file:
+        path: /opt/devops/current
+        state: absent
+      tags: remove
+
+    - name: Configure Nginx website
+      template:
+        src: templates/nginx-site.conf.j2
+        dest: /etc/nginx/sites-available/default
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Restart nginx
+      tags: nginx
+
+    - name: Start and enable nginx
+      systemd_service:
+        name: nginx
+        state: started
+        enabled: true
+      tags: enable
+  
+  handlers:
+
+    - name: Restart nginx
+      systemd_service:
+        name: nginx
+        state: restarted

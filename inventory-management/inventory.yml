@@ -1,0 +1,24 @@
+---
+all:
+  vars:
+    ansible_user: ubuntu
+    ansible_ssh_private_key_file: /home/ubuntu/.ssh/ansible-lab
+    ansible_become: true
+
+  children:
+    production:
+      children:
+        webservers:
+          hosts:
+            webserver01:
+              ansible_host: 3.110.114.190
+              http_port: 80
+          vars:
+            service_name: nginx    
+        appservers:
+          hosts:
+            webserver02:
+              ansible_host: 15.252.17.61
+              app_port: 8080
+          vars:
+            service_name: tomcat

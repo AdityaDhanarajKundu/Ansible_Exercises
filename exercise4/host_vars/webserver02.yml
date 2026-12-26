@@ -1,0 +1,4 @@
+---
+server_role: database
+server_packages:
+  - openjdk-21-jdk

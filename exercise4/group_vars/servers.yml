@@ -1,0 +1,29 @@
+---
+common_packages:
+  - git
+  - curl
+
+packages_by_os:
+  Debian:
+    web:
+      - nginx
+      - git
+      - curl
+    
+    application:
+      - default-jdk
+      - git
+      - curl
+  
+  RedHat:
+    web:
+      - nginx
+      - git
+      - curl
+
+    application:
+      - java-21-openjdk-devel
+      - git
+      - curl
+
+environment: devops-lab

@@ -1,0 +1,54 @@
+---
+- name: Exercise 5 - Nginx Configuration Using Templates
+  hosts: webservers
+  become: true
+  gather_facts: true
+
+  vars:
+    nginx_port: 9090
+    document_root: /var/www/devops-site
+    server_name: _
+
+  tasks:
+
+    - name: Install nginx package
+      apt:
+        name: nginx
+        state: present
+        update_cache: true
+    - name: Create website document root
+      file:
+        path: "{{ document_root }}"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: '0755'
+    - name: Deploy custoom HTML page
+      copy:
+        src: files/index.html
+        dest: "{{ document_root }}/index.html"
+        owner: www-data
+        group: www-data
+        mode: '0644'
+    
+    - name: Deploy nginx configuration using templates
+      template:
+        src: templates/nginx.conf.j2
+        dest: /etc/nginx/sites-available/default
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Reload nginx
+
+    - name: Ensure nginx is running and enabled
+      systemd_service:
+        name: nginx
+        state: started
+        enabled: true
+
+  handlers:
+
+    - name: Reload nginx
+      systemd_service:
+        name: nginx
+        state: reloaded

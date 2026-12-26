@@ -1,0 +1,13 @@
+---
+- name: Inventory management practice
+  hosts: all
+  become: true
+
+  tasks:
+    - name: Display the hostname
+      ansible.builtin.command: hostname
+      register: hostname_output
+
+    - name: Display the hostname result
+      ansible.builtin.debug:
+        var: hostname_output.stdout

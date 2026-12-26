@@ -1,0 +1,17 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for roles/java
+- name: Install java package
+  package:
+    name: "{{ java_package }}"
+    state: present
+
+- name: Verify java installation
+  command:
+    cmd: java -version
+  register: java_version_result
+  changed_when: false
+
+- name: Display java version
+  debug:
+    var: java_version_result.stderr_lines

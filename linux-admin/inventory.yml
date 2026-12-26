@@ -1,0 +1,15 @@
+---
+all:
+  children:
+    servers:
+      hosts:
+        webserver01:
+          ansible_host: 13.233.194.199
+
+        webserver02:
+          ansible_host: 16.4.75.210
+
+      vars:
+        ansible_user: ubuntu
+        ansible_ssh_private_key_file: /home/ubuntu/.ssh/ansible-lab
+        ansible_become: true

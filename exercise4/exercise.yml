@@ -1,0 +1,68 @@
+---
+- name: Variable, loops, facts exercise
+  hosts: servers
+  become: true
+  gather_facts: true
+
+  tasks:
+    - name: Gather system facts
+      ansible.builtin.setup:
+        gather_subset:
+          - network
+      tags: setup
+    
+    - name: Display OS facts
+      ansible.builtin.debug:
+        msg:
+          - "Distribution: {{ ansible_facts['distribution'] }}"
+          - "OS Family: {{ ansible_facts['os_family'] }}"
+          - "Architecture: {{ ansible_facts['architecture'] }}"
+
+      tags: setup
+
+    - name: display os info from facts
+      debug:
+        msg:
+          - "Hostname: {{ inventory_hostname }}"
+          - "OS: {{ ansible_facts['distribution'] }}"
+          - "Version: {{ ansible_facts['distribution_version'] }}"
+          - "Architecture: {{ ansible_facts['architecture'] }}"
+          - "Server role: {{ server_role }}"
+      tags: display
+    
+    - name: Display common packages
+      debug:
+        var: common_packages
+    
+    - name: Display server packages
+      debug:
+        var: server_packages
+
+    # - name: Combine common and server-specific packages
+    #   ansible.builtin.set_fact:
+    #     packages_to_install: "{{ common_packages + server_packages }}"
+    #   tags: common
+    - name: Combine packages based on os and server roles
+      ansible.builtin.set_fact:
+        packages_to_install: "{{ packages_by_os[ansible_facts['os_family']][server_role]  }}"
+      tags: common
+
+    - name: Display final package list
+      ansible.builtin.debug:
+        var: packages_to_install
+      tags: common
+
+    - name: Install the packages
+      apt:
+        name: "{{ item }}"
+        state: present
+        update_cache: true
+      loop: "{{ packages_to_install }}"
+      when: ansible_facts['os_family'] == "Debian"
+      register: package_installation
+      tags: installation
+    
+    - name: Display installation result through register
+      debug:
+        var: package_installation
+      tags: result

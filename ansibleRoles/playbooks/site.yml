@@ -1,0 +1,29 @@
+---
+- name: Configure common linux package
+  hosts: servers
+  become: true
+
+  roles:
+    - common
+
+- name: Configure nginx using ansible roles
+  hosts: webservers
+  become: true
+
+  roles:
+    - nginx
+
+- name: Configure java application server
+  hosts: appservers
+  become: true
+
+  roles:
+    - java
+
+- name: Configure Linux Users
+  hosts: servers
+  become: true
+  
+  roles:
+    - users
+  tags: users

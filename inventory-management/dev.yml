@@ -1,0 +1,17 @@
+all:
+  vars:
+    ansible_user: ubuntu
+    ansible_ssh_private_key_file: /home/ubuntu/.ssh/ansible-lab
+    ansible_become: true
+    environment: development
+
+  children:
+    webservers:
+      hosts:
+        webserver01:
+          ansible_host: 3.110.114.190
+        
+    appservers:
+      hosts:
+        appservers01:
+          ansible_host: 15.252.17.61

@@ -1,0 +1,7 @@
+#SPDX-License-Identifier: MIT-0
+---
+# tasks file for roles/common
+- name: Install the common packages
+  package:
+    name: "{{ common_packages }}"
+    state: present
