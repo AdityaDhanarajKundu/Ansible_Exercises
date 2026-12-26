@@ -2,3 +2,6 @@
 ---
 # defaults file for roles/java
 java_package: default-jdk
+
+java_application_name: devops-demo
+java_application_port: 8081

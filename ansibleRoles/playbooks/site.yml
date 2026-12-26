@@ -27,3 +27,11 @@
   roles:
     - users
   tags: users
+
+- name: Install Docker on managed nodes
+  hosts: servers
+  become: true
+
+  roles:
+    - docker
+  tags: docker

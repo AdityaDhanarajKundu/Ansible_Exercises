@@ -15,3 +15,20 @@
 - name: Display java version
   debug:
     var: java_version_result.stderr_lines
+
+- name: Create application configuration directory
+  file:
+    path: /etc/devops-demo
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Deploy Java application configuration
+  ansible.builtin.template:
+    src: application.properties.j2
+    dest: /etc/devops-demo/application.properties
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart Java application
