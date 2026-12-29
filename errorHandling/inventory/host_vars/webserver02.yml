@@ -1,0 +1,12 @@
+---
+app_name: spring-boot-demo
+app_version: "1.0.1" # previous deployed 1.0.0
+app_port: 8080
+
+app_directory: /opt/spring-boot-demo
+app_releases_directory: /opt/spring-boot-demo/releases
+
+app_user: springboot
+app_group: springboot
+
+java_package: openjdk-21-jre-headless

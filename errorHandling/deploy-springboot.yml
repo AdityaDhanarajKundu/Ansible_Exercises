@@ -1,0 +1,181 @@
+- name: Deploy spring boot application
+  hosts: appservers
+  become: true
+  gather_facts: true
+  serial: 1
+  vars:
+    app_jar_source: '{{ playbook_dir }}/files/spring-boot-demo.jar'
+    simulate_failure: false
+  pre_tasks:
+    - name: Validate deployment configuration
+      assert:
+        that:
+          - app_name is defined
+          - app_version is defined
+          - app_port | int > 0
+          - app_port | int <=65535
+          - 'ansible_facts[''os_family''] == "Debian"'
+        fail_msg: Invalid deployment configuration
+
+    - name: Check if jar file exists in the control node
+      stat:
+        path: '{{ app_jar_source }}'
+      delegate_to: localhost
+      become: false
+      register: local_jar
+
+    - name: Validate jar artifact
+      assert:
+        that:
+          - local_jar.stat.exists
+          - local_jar.stat.isreg
+          - local_jar.stat.size | int > 0
+        fail_msg: Spring boot jar is missing or empty
+  tasks:
+    - name: Prepare application server
+      block:
+        - name: Install java runtime
+          apt:
+            name: '{{ java_package }}'
+            state: present
+            update_cache: true
+            cache_valid_time: 3600
+        - name: Create application group
+          group:
+            name: '{{ app_group }}'
+            state: present
+
+        - name: Create application user
+          ansible.builtin.user:
+            name: '{{ app_user }}'
+            group: '{{ app_group }}'
+            shell: /usr/sbin/nologin
+            create_home: false
+            state: present
+
+        - name: Create application directories
+          file:
+            path: '{{ item }}'
+            state: directory
+            owner: '{{ app_user }}'
+            group: '{{ app_group }}'
+            mode: '0755'
+          loop:
+            - '{{ app_directory }}'
+            - '{{ app_releases_directory }}'
+    - name: Configure springboot systemd service
+      block:
+        - name: Install systemd service file
+          template:
+            src: '{{ playbook_dir }}/templates/sping-boot-demo.service.j2'
+            dest: /etc/systemd/system/spring-boot-demo.service
+            owner: root
+            group: root
+            mode: '0644'
+          register: service_template
+        - name: Reload systemd configuration
+          systemd_service:
+            daemon_reload: true
+          when: service_template.changed
+    - name: Deploy springboot application
+      block:
+        - name: Capture currently active release
+          command:
+            cmd: 'readlink -f {{ app_directory }}/current'
+          register: previous_release
+          changed_when: false
+          failed_when: false
+
+        - name: Create versioned release directory
+          file:
+            path: '{{ app_releases_directory }}/{{ app_version }}'
+            state: directory
+            owner: '{{ app_user }}'
+            group: '{{ app_group }}'
+            mode: '0755'
+            
+        - name: Copy Spring Boot JAR to application server
+          ansible.builtin.copy:
+            src: '{{ app_jar_source }}'
+            dest: '{{ app_releases_directory }}/{{ app_version }}/{{ app_name }}.jar'
+            owner: '{{ app_user }}'
+            group: '{{ app_group }}'
+            mode: '0644'
+          register: jar_copy
+        - name: Activate new application release
+          ansible.builtin.file:
+            src: '{{ app_releases_directory }}/{{ app_version }}'
+            dest: '{{ app_directory }}/current'
+            state: link
+            force: true
+          register: release_activation
+        - name: Restart Spring Boot application
+          ansible.builtin.systemd_service:
+            name: spring-boot-demo
+            state: restarted
+            enabled: true
+        - name: Wait for application port
+          ansible.builtin.wait_for:
+            host: 127.0.0.1
+            port: '{{ app_port }}'
+            state: started
+            timeout: 60
+        - name: Verfiy application health
+          uri:
+            url: 'http://127.0.0.1:{{ app_port }}/health'
+            method: GET
+            status_code: 200
+            return_content: true
+          register: health_check
+          retries: 10
+          delay: 5
+          until: >
+            health_check.status | default(0) == 200 and health_check.content |
+            default('') | trim == "UP"
+          changed_when: false
+        - name: Simulate deployment failure
+          fail:
+            msg: Intentional failure for rollback testing
+          when: simulate_failure | bool
+      rescue:
+        - name: Display deployment failure
+          ansible.builtin.debug:
+            msg: Deployment failed. Attempting rollback.
+        - name: Restore previous application release
+          ansible.builtin.file:
+            src: '{{ previous_release.stdout }}'
+            dest: '{{ app_directory }}/current'
+            state: link
+            force: true
+          when:
+            - previous_release.rc == 0
+            - previous_release.stdout | length > 0
+        - name: Restart application using previous release
+          ansible.builtin.systemd_service:
+            name: spring-boot-demo
+            state: restarted
+          when:
+            - previous_release.rc == 0
+            - previous_release.stdout | length > 0
+        - name: Remove current symlink when no previous release exists
+          ansible.builtin.file:
+            path: '{{ app_directory }}/current'
+            state: absent
+          when:
+            - previous_release.rc != 0 or previous_release.stdout | length == 0
+        - name: Stop application when no previous release exists
+          ansible.builtin.systemd_service:
+            name: spring-boot-demo
+            state: stopped
+          when:
+            - previous_release.rc != 0 or previous_release.stdout | length == 0
+        - name: Report rollback result
+          ansible.builtin.debug:
+            msg: Rollback procedure completed. Verify the application status.
+        - name: Mark deployment as failed
+          ansible.builtin.fail:
+            msg: Deployment failed. Rollback was attempted.
+      always:
+        - name: Display deployment workflow status
+          debug:
+            msg: Deployment workflow has finished
