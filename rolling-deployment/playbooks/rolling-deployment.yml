@@ -1,0 +1,129 @@
+---
+# Play 1: Pre-deployment checks
+- name: Validate deployment prerequisites
+  hosts: tag_Role_webserver
+  gather_facts: false
+
+  vars_files:
+    - ../group_vars/tag_Role_webserver.yml
+
+  tasks:
+    - name: Verify connectivity to all web servers
+      ansible.builtin.ping:
+      delegate_to: "{{ item }}"
+      loop: "{{ groups['tag_Role_webserver'] }}"
+      run_once: true
+
+
+# Play 2: Rolling deployment
+- name: Deploy application one server at a time
+  hosts: tag_Role_webserver
+  become: true
+  serial: 1
+  any_errors_fatal: true
+
+  vars_files:
+    - ../group_vars/tag_Role_webserver.yml
+
+  vars:
+    backend_servers: "{{ groups['tag_Role_webserver'] }}"
+    load_balancer_host: "{{ groups['tag_LoadBalancer_true'][0] }}"
+
+  tasks:
+
+    # STEP 1: Drain current backend
+
+    - name: Remove current backend from load balancer
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../templates/nginx-load-balancer.conf.j2"
+        dest: /etc/nginx/sites-available/rolling-load-balancer
+        owner: root
+        group: root
+        mode: "0644"
+      delegate_to: "{{ load_balancer_host }}"
+      vars:
+        active_backend_servers: "{{ backend_servers | difference([inventory_hostname]) }}"
+
+    - name: Validate load balancer configuration
+      ansible.builtin.command: nginx -t
+      changed_when: false
+      delegate_to: "{{ load_balancer_host }}"
+
+    - name: Reload load balancer after draining backend
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
+      delegate_to: "{{ load_balancer_host }}"
+
+
+    # STEP 2: Deploy and verify application
+
+    - name: Deploy new application version
+      block:
+
+        - name: Update application
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/../templates/app-index.html.j2"
+            dest: "{{ app_directory }}/index.html"
+            owner: www-data
+            group: www-data
+            mode: "0644"
+            backup: true
+          register: app_deploy
+
+        - name: Verify application health
+          ansible.builtin.uri:
+            url: "http://{{ hostvars[inventory_hostname].ansible_host }}:{{ app_port }}{{ health_check_path }}"
+            status_code: 200
+            return_content: true
+          delegate_to: "{{ load_balancer_host }}"
+          register: health_result
+          retries: 5
+          delay: 3
+          until: health_result.status == 200
+
+      rescue:
+
+        - name: Restore previous application file
+          ansible.builtin.copy:
+            src: "{{ app_deploy.backup_file }}"
+            dest: "{{ app_directory }}/index.html"
+            remote_src: true
+            owner: www-data
+            group: www-data
+            mode: "0644"
+          when:
+            - app_deploy is defined
+            - app_deploy.backup_file is defined
+
+        - name: Report deployment failure
+          ansible.builtin.fail:
+            msg: >-
+              Deployment failed on {{ inventory_hostname }}.
+              Previous application configuration restored.
+              Backend remains drained from the load balancer.
+
+
+    # STEP 3: Return healthy backend to service
+
+    - name: Add healthy backend back to load balancer
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../templates/nginx-load-balancer.conf.j2"
+        dest: /etc/nginx/sites-available/rolling-load-balancer
+        owner: root
+        group: root
+        mode: "0644"
+      delegate_to: "{{ load_balancer_host }}"
+      vars:
+        active_backend_servers: "{{ backend_servers }}"
+
+    - name: Validate restored load balancer configuration
+      ansible.builtin.command: nginx -t
+      changed_when: false
+      delegate_to: "{{ load_balancer_host }}"
+
+    - name: Reload load balancer after restoring backend
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
+      delegate_to: "{{ load_balancer_host }}"

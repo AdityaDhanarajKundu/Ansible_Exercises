@@ -1,0 +1,33 @@
+---
+plugin: amazon.aws.aws_ec2
+
+regions:
+  - ap-south-1
+
+filters:
+  instance-state-name:
+    - running
+  "tag:Project": rolling-deployment
+
+hostnames:
+  - tag:Name
+
+compose:
+  ansible_host: private_ip_address
+
+keyed_groups:
+  - key: ec2_tags.Environment
+    prefix: tag_Environment
+    separator: "_"
+
+  - key: ec2_tags.Role
+    prefix: tag_Role
+    separator: "_"
+
+  - key: ec2_tags.LoadBalancer
+    prefix: tag_LoadBalancer
+    separator: "_"
+
+  - key: ec2_tags.Application
+    prefix: tag_Application
+    separator: "_"

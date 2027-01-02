@@ -1,0 +1,20 @@
+---
+- name: Deploy initial application version
+  hosts: tag_Role_webserver
+  become: true
+  vars_files:
+    - ../group_vars/tag_Role_webserver.yml
+
+  tasks:
+    - name: Deploy application
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../templates/app-index.html.j2"
+        dest: "{{ app_directory }}/index.html"
+        owner: www-data
+        group: www-data
+        mode: "0644"
+
+    - name: Verify application health
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ app_port }}{{ health_check_path }}"
+        status_code: 200

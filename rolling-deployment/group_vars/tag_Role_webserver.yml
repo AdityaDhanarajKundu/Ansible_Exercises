@@ -1,0 +1,15 @@
+---
+# SSH configuration
+ansible_user: ubuntu
+ansible_ssh_private_key_file: ~/.ssh/ansible_lab
+ansible_python_interpreter: /usr/bin/python3
+
+# Application configuration
+app_name: rolling-demo
+app_port: 8080
+app_directory: /var/www/rolling-demo
+app_version: v2
+
+# Load balancer configuration
+load_balancer_port: 80
+health_check_path: /health

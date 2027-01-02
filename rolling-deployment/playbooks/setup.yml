@@ -1,0 +1,90 @@
+---
+- name: Configure Nginx on all web servers
+  hosts: tag_Role_webserver
+  become: true
+  vars_files:
+    - ../group_vars/tag_Role_webserver.yml
+
+  tasks:
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install Nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+
+    - name: Create application directory
+      ansible.builtin.file:
+        path: "{{ app_directory }}"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: "0755"
+
+    - name: Configure backend Nginx
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../templates/nginx-backend.conf.j2"
+        dest: /etc/nginx/sites-available/rolling-backend
+        mode: "0644"
+
+    - name: Enable backend configuration
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/rolling-backend
+        dest: /etc/nginx/sites-enabled/rolling-backend
+        state: link
+
+    - name: Remove default Nginx configuration
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+
+    - name: Validate Nginx configuration
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Start and enable Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: Reload Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
+
+
+- name: Configure Nginx load balancer
+  hosts: tag_LoadBalancer_true
+  become: true
+
+  vars_files:
+    - ../group_vars/tag_Role_webserver.yml
+
+  vars:
+    active_backend_servers: "{{ groups['tag_Role_webserver'] }}"
+
+  tasks:
+    - name: Configure load balancer
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../templates/nginx-load-balancer.conf.j2"
+        dest: /etc/nginx/sites-available/rolling-load-balancer
+        mode: "0644"
+
+    - name: Enable load balancer configuration
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/rolling-load-balancer
+        dest: /etc/nginx/sites-enabled/rolling-load-balancer
+        state: link
+
+    - name: Validate Nginx configuration
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Reload load balancer Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
