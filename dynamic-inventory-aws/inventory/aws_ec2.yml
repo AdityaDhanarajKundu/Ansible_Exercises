@@ -1,0 +1,26 @@
+---
+plugin: amazon.aws.aws_ec2
+
+regions:
+  - ap-south-1
+
+filters:
+  instance-state-name: running
+  "tag:Project": ansible-dynamic-lab
+
+hostnames:
+  - instance-id
+
+compose:
+  ansible_host: public_ip_address | default(private_ip_address)
+
+keyed_groups:
+  # Create groups based on Environment tag
+  - key: ec2_tags.Environment
+    prefix: tag_Environment
+    separator: "_"
+
+  # Create groups based on Application tag
+  - key: ec2_tags.Application
+    prefix: tag_Application
+    separator: "_"

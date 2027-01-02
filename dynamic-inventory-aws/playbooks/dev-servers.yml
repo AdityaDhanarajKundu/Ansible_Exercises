@@ -1,0 +1,21 @@
+---
+- name: Configure development EC2 instances
+  hosts: tag_Environment_Dev
+  become: true
+
+  tasks:
+    - name: Display instance information
+      ansible.builtin.debug:
+        msg:
+          - "Instance: {{ inventory_hostname }}"
+          - "Environment: {{ ec2_tags.Environment }}"
+          - "Application: {{ ec2_tags.Application }}"
+
+    - name: Install required packages
+      ansible.builtin.apt:
+        name:
+          - git
+          - curl
+          - htop
+        state: present
+        update_cache: true

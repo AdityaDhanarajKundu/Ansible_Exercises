@@ -1,0 +1,22 @@
+---
+- name: Manage EC2 instance state
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    aws_region: ap-south-1
+
+    # Explicitly specify the instances to manage
+    target_instance_ids:
+      - i-0c7fa3c243596e9ba
+
+    desired_state: stopped
+
+  tasks:
+    - name: Change EC2 instance state
+      amazon.aws.ec2_instance:
+        region: "{{ aws_region }}"
+        instance_ids: "{{ target_instance_ids }}"
+        state: "{{ desired_state }}"
+        wait: true
